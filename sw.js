@@ -1,4 +1,4 @@
-const V = 'uhgora-v1';
+const V = 'uhgora-v2';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -8,16 +8,22 @@ self.addEventListener('activate', e => {
 });
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
-  e.respondWith(
-    caches.match(e.request).then(hit => {
-      const net = fetch(e.request).then(res => {
-        if (res && (res.ok || res.type === 'opaque')) {
-          const copy = res.clone();
-          caches.open(V).then(c => c.put(e.request, copy)).catch(() => {});
-        }
-        return res;
-      }).catch(() => hit);
-      return hit || net;
-    })
-  );
+  const url = new URL(e.request.url);
+  const isShell = url.pathname.endsWith('/') || url.pathname.endsWith('index.html');
+  if (isShell) {
+    // страница всегда свежая: сначала сеть, при офлайне — кэш
+    e.respondWith(fetch(e.request).then(res => {
+      const cp = res.clone();
+      caches.open(V).then(c => c.put('./index.html', cp)).catch(() => {});
+      return res;
+    }).catch(() => caches.match('./index.html')));
+  } else {
+    e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request).then(res => {
+      if (res && res.ok) {
+        const cp = res.clone();
+        caches.open(V).then(c => c.put(e.request, cp)).catch(() => {});
+      }
+      return res;
+    }).catch(() => hit)));
+  }
 });
