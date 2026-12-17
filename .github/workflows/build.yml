@@ -1,7 +1,6 @@
-# Пуш в main → GitHub Actions соберёт Android APK (вкладка Actions → артефакт
-# "uhgora-android-apk" → распаковать и установить app-debug.apk на телефон).
-# Параллельно игра публикуется на GitHub Pages (Settings → Pages → Source:
-# GitHub Actions) — можно играть сразу в браузере Android и «Добавить на гл. экран».
+# Полная замена файла. После коммита сборки запустятся сами.
+# Если запуск уже был красным: Actions → этот запуск → Re-run jobs.
+# Игра: https://ТВОЙ_ЛОГИН.github.io/uhgora/  ·  APK: артефакт uhgora-android-apk.
 name: Android APK + GitHub Pages
 
 on:
@@ -24,25 +23,48 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url || steps.dep1.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/checkout@v5
+
+      - name: Включить Pages автоматически
+        uses: actions/configure-pages@v5
         with:
-          path: '.'
-      - id: deploy
+          enablement: true
+
+      - name: Сложить файлы игры в dist
+        run: |
+          mkdir -p dist
+          cp index.html manifest.webmanifest sw.js icon.svg dist/
+
+      - name: Загрузить артефакт github-pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+      - name: Публикация (попытка 1)
+        id: dep1
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+
+      - name: Пауза перед повтором
+        if: steps.dep1.outcome == 'failure'
+        run: sleep 20
+
+      - name: Публикация (попытка 2)
+        id: deploy
+        if: steps.dep1.outcome == 'failure'
         uses: actions/deploy-pages@v4
 
   android:
     name: Сборка APK (Capacitor)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 20
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
